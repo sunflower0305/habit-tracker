@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#1f2937">
+<title>习惯记录</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#111827;color:#e5e7eb;padding:16px;max-width:520px;margin:0 auto}
+  h1{font-size:18px;margin:4px 0 12px;font-weight:600}
+  .card{background:#1f2937;border-radius:16px;padding:16px;margin-bottom:14px}
+  #big{width:100%;height:150px;border:0;border-radius:20px;background:#ef4444;color:#fff;font-size:26px;font-weight:700;touch-action:manipulation}
+  #big:active{transform:scale(.98);background:#dc2626}
+  .sub{font-size:13px;color:#9ca3af;margin-top:8px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .chip{padding:9px 14px;border-radius:999px;background:#374151;color:#e5e7eb;border:0;font-size:15px}
+  .chip.on{background:#2563eb;color:#fff}
+  .row{display:flex;gap:8px;margin-top:10px}
+  .btn{flex:1;padding:11px;border:0;border-radius:10px;background:#374151;color:#e5e7eb;font-size:14px}
+  .stat{display:flex;gap:10px}
+  .stat div{flex:1;background:#111827;border-radius:12px;padding:10px;text-align:center}
+  .stat b{display:block;font-size:24px}
+  .bars{display:flex;align-items:flex-end;gap:2px;height:80px;margin-top:10px}
+  .bar{flex:1;background:#3b82f6;border-radius:2px 2px 0 0;min-height:1px}
+  .axis{display:flex;justify-content:space-between;font-size:11px;color:#6b7280;margin-top:3px}
+  .item{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #374151;font-size:14px}
+  .item:last-child{border:0}
+  .tag{font-size:12px;color:#93c5fd}
+  .x{background:none;border:0;color:#9ca3af;font-size:18px;padding:4px 8px}
+  .tagrow{display:flex;justify-content:space-between;font-size:14px;padding:4px 0}
+  .note{font-size:12px;color:#9ca3af;line-height:1.6}
+</style>
+</head>
+<body>
+<h1>习惯记录</h1>
+
+<div class="card">
+  <button id="big">点一下 = 记录一次</button>
+  <div class="sub" id="last">还没有记录</div>
+  <div id="tagBox" style="display:none">
+    <div class="sub">刚才的情况（可多选，可不选）：</div>
+    <div class="chips" id="chips"></div>
+  </div>
+  <div class="row">
+    <button class="btn" id="undo">撤销上一次</button>
+  </div>
+</div>
+
+<div class="card">
+  <div class="stat">
+    <div><b id="sToday">0</b>今天</div>
+    <div><b id="s7">0</b>近7天</div>
+    <div><b id="sAll">0</b>总计</div>
+  </div>
+</div>
+
+<div class="card">
+  <div style="font-size:14px">按小时分布（全部记录）</div>
+  <div class="bars" id="bars"></div>
+  <div class="axis"><span>0</span><span>6</span><span>12</span><span>18</span><span>23</span></div>
+</div>
+
+<div class="card">
+  <div style="font-size:14px;margin-bottom:6px">按情境统计</div>
+  <div id="tagStats" class="note">还没有标签数据</div>
+</div>
+
+<div class="card">
+  <div style="font-size:14px">最近记录</div>
+  <div id="list"></div>
+</div>
+
+<div class="card">
+  <div class="row" style="margin-top:0">
+    <button class="btn" id="csv">导出 CSV</button>
+    <button class="btn" id="copy">复制摘要</button>
+  </div>
+  <div class="note" style="margin-top:10px">
+    数据只保存在这台手机的浏览器里，不会上传。换浏览器、清缓存或换手机会丢失，请定期导出。
+    可以把摘要或 CSV 发给医生或我来分析。
+  </div>
+</div>
+
+<script>
+const KEY="bite_log_v1";
+const TAGS=["困","刚吃完","压力","无聊","在想事情","写题/写代码","看手机","其他"];
+let log=JSON.parse(localStorage.getItem(KEY)||"[]"); // {t:ms, tags:[]}
+let lastId=null, timer=null;
+const $=id=>document.getElementById(id);
+const save=()=>localStorage.setItem(KEY,JSON.stringify(log));
+const pad=n=>String(n).padStart(2,"0");
+const fmt=t=>{const d=new Date(t);return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`};
+const sameDay=(a,b)=>new Date(a).toDateString()===new Date(b).toDateString();
+
+function renderChips(){
+  const cur=log.find(x=>x.t===lastId);
+  $("chips").innerHTML="";
+  TAGS.forEach(tag=>{
+    const b=document.createElement("button");
+    b.className="chip"+(cur&&cur.tags.includes(tag)?" on":"");
+    b.textContent=tag;
+    b.onclick=()=>{
+      if(!cur)return;
+      const i=cur.tags.indexOf(tag);
+      i>=0?cur.tags.splice(i,1):cur.tags.push(tag);
+      save();render();
+    };
+    $("chips").appendChild(b);
+  });
+}
+
+function render(){
+  const now=Date.now();
+  $("sToday").textContent=log.filter(x=>sameDay(x.t,now)).length;
+  $("s7").textContent=log.filter(x=>now-x.t<7*864e5).length;
+  $("sAll").textContent=log.length;
+  const l=log[log.length-1];
+  $("last").textContent=l?`上次：${fmt(l.t)}`:"还没有记录";
+
+  const hrs=Array(24).fill(0);
+  log.forEach(x=>hrs[new Date(x.t).getHours()]++);
+  const mx=Math.max(1,...hrs);
+  $("bars").innerHTML=hrs.map(h=>`<div class="bar" style="height:${h/mx*100}%" title="${h}"></div>`).join("");
+
+  const tc={};let tagged=0;
+  log.forEach(x=>{if(x.tags.length)tagged++;x.tags.forEach(t=>tc[t]=(tc[t]||0)+1)});
+  const ent=Object.entries(tc).sort((a,b)=>b[1]-a[1]);
+  $("tagStats").innerHTML=ent.length?ent.map(([k,v])=>`<div class="tagrow"><span>${k}</span><span>${v} 次（${Math.round(v/Math.max(1,log.length)*100)}%）</span></div>`).join("")+`<div class="note" style="margin-top:6px">已标注 ${tagged}/${log.length} 条</div>`:"还没有标签数据";
+
+  $("list").innerHTML=log.slice(-30).reverse().map(x=>`<div class="item"><div>${fmt(x.t)} <span class="tag">${x.tags.join(" · ")}</span></div><button class="x" data-t="${x.t}">×</button></div>`).join("")||'<div class="note">暂无</div>';
+  document.querySelectorAll(".x").forEach(b=>b.onclick=()=>{
+    log=log.filter(x=>x.t!==+b.dataset.t);save();render();
+  });
+  renderChips();
+}
+
+$("big").onclick=()=>{
+  const t=Date.now();
+  log.push({t,tags:[]});lastId=t;save();
+  $("tagBox").style.display="block";
+  if(navigator.vibrate)navigator.vibrate(30);
+  $("big").textContent="已记录 ✓";
+  clearTimeout(timer);
+  timer=setTimeout(()=>{$("big").textContent="点一下 = 记录一次";$("tagBox").style.display="none"},15000);
+  render();
+};
+$("undo").onclick=()=>{log.pop();save();$("tagBox").style.display="none";render()};
+
+$("csv").onclick=()=>{
+  const rows=["时间,星期,小时,标签"].concat(log.map(x=>{
+    const d=new Date(x.t);
+    return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())},${"日一二三四五六"[d.getDay()]},${d.getHours()},"${x.tags.join("|")}"`;
+  }));
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob(["﻿"+rows.join("\n")],{type:"text/csv"}));
+  a.download="habit-log.csv";a.click();
+};
+$("copy").onclick=async()=>{
+  const hrs=Array(24).fill(0);log.forEach(x=>hrs[new Date(x.t).getHours()]++);
+  const top=hrs.map((c,h)=>[h,c]).sort((a,b)=>b[1]-a[1]).slice(0,3).filter(a=>a[1]).map(a=>`${a[0]}点(${a[1]}次)`).join("、");
+  const tc={};log.forEach(x=>x.tags.forEach(t=>tc[t]=(tc[t]||0)+1));
+  const txt=`咬手记录摘要：共${log.length}次；近7天${log.filter(x=>Date.now()-x.t<7*864e5).length}次；高发时段：${top||"无"}；情境：${Object.entries(tc).map(([k,v])=>k+v).join("、")||"无"}`;
+  try{await navigator.clipboard.writeText(txt);alert("已复制")}catch(e){prompt("复制下面的文字",txt)}
+};
+render();
+</script>
+</body>
+</html>
